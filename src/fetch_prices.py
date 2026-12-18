@@ -4,7 +4,7 @@ from pathlib import Path
 
 import requests
 
-BASE_URL = "https://prices.runescape.wiki/api/v1/osrs"
+BASE_URL = "https://prices.runescape.wiki/api/v2/osrs"
 HEADERS = {"User-Agent": "osrs-market-pipeline - github.com/joshuakylecarreon/osrs-market-pipeline"}
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
 
