@@ -9,6 +9,7 @@ BASE_URL = "https://prices.runescape.wiki/api/v2/osrs"
 HEADERS = {"User-Agent": "osrs-market-pipeline - github.com/joshuakylecarreon/osrs-market-pipeline"}
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
 HOUR_FORMAT = "%Y-%m-%dT%H-%M"  # e.g. 2026-12-18T09-00, also used in 1h file names
+LOOKBACK_HOURS = 6  # a default run checks this many complete hours and fills any gaps
 
 
 def fetch(endpoint, params=None):
@@ -43,17 +44,28 @@ def fetch_hour(hour):
 
 
 if __name__ == "__main__":
-    # Fetch a specific hour, named after the hour it covers. By default that's the
-    # last complete hour; pass one as an argument to fetch an older hour, e.g.
+    # Each 1h file is named after the hour it covers. A default run checks the last
+    # LOOKBACK_HOURS complete hours and fetches any that have no file yet, so hours
+    # missed by an earlier run (PC off, API late) get filled in by a later one.
+    # Pass an hour to fetch just that one, overwriting its file if it exists, e.g.
     #   python src/fetch_prices.py 2026-12-18T07-00
-    # Fetching the same hour again overwrites its file instead of adding a duplicate.
     if len(sys.argv) > 1:
-        hour = datetime.strptime(sys.argv[1], HOUR_FORMAT).replace(tzinfo=UTC)
+        hours = [datetime.strptime(sys.argv[1], HOUR_FORMAT).replace(tzinfo=UTC)]
+        skip_existing = False
     else:
-        hour = last_complete_hour()
+        latest = last_complete_hour()
+        hours = [latest - timedelta(hours=n) for n in reversed(range(LOOKBACK_HOURS))]
+        skip_existing = True
 
-    hour_label = hour.strftime(HOUR_FORMAT)
-    print(f"Saved {save(fetch_hour(hour), '1h', hour_label)}")
+    for hour in hours:
+        hour_label = hour.strftime(HOUR_FORMAT)
+        if skip_existing and (OUTPUT_DIR / f"1h_{hour_label}.json").exists():
+            print(f"Skipped 1h {hour_label}, already have it")
+            continue
+        try:
+            print(f"Saved {save(fetch_hour(hour), '1h', hour_label)}")
+        except RuntimeError as error:  # fetch_hour raises this when the hour isn't published yet
+            print(f"Not ready: {error}")
 
     # Mapping changes rarely, so it's fetched once per UTC day: the first run of
     # the day saves it and later runs that day skip it.
