@@ -1,8 +1,10 @@
 import json
+import os
 import sys
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import boto3
 import requests
 
 BASE_URL = "https://prices.runescape.wiki/api/v2/osrs"
@@ -10,6 +12,11 @@ HEADERS = {"User-Agent": "osrs-market-pipeline - github.com/joshuakylecarreon/os
 OUTPUT_DIR = Path(__file__).resolve().parent.parent / "data" / "raw"
 HOUR_FORMAT = "%Y-%m-%dT%H-%M"  # e.g. 2026-12-18T09-00, also used in 1h file names
 LOOKBACK_HOURS = 6  # a default run checks this many complete hours and fills any gaps
+
+# Where files go. The GitHub Actions workflow sets S3_BUCKET, so files are checked
+# and uploaded there (as raw/1h/... and raw/mapping/...). Without it, for example
+# when run on your own PC, they're saved to data/raw as before.
+S3_BUCKET = os.environ.get("S3_BUCKET")
 
 
 def fetch(endpoint, params=None):
@@ -19,7 +26,30 @@ def fetch(endpoint, params=None):
     return response.json()
 
 
+def s3_key(name, label):
+    return f"raw/{name}/{name}_{label}.json"  # e.g. raw/1h/1h_2026-12-18T09-00.json
+
+
+def exists(name, label):
+    """Whether this file has already been saved, in S3 or in data/raw."""
+    if S3_BUCKET:
+        key = s3_key(name, label)
+        listing = boto3.client("s3").list_objects_v2(Bucket=S3_BUCKET, Prefix=key, MaxKeys=1)
+        return listing["KeyCount"] > 0
+    return (OUTPUT_DIR / f"{name}_{label}.json").exists()
+
+
 def save(data, name, label):
+    """Save to S3 if S3_BUCKET is set, otherwise to data/raw. Returns where it went."""
+    if S3_BUCKET:
+        key = s3_key(name, label)
+        boto3.client("s3").put_object(
+            Bucket=S3_BUCKET,
+            Key=key,
+            Body=json.dumps(data, indent=2).encode("utf-8"),
+            ContentType="application/json",
+        )
+        return f"s3://{S3_BUCKET}/{key}"
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     path = OUTPUT_DIR / f"{name}_{label}.json"
     with open(path, "w", encoding="utf-8") as f:
@@ -59,7 +89,7 @@ if __name__ == "__main__":
 
     for hour in hours:
         hour_label = hour.strftime(HOUR_FORMAT)
-        if skip_existing and (OUTPUT_DIR / f"1h_{hour_label}.json").exists():
+        if skip_existing and exists("1h", hour_label):
             print(f"Skipped 1h {hour_label}, already have it")
             continue
         try:
@@ -70,8 +100,7 @@ if __name__ == "__main__":
     # Mapping changes rarely, so it's fetched once per UTC day: the first run of
     # the day saves it and later runs that day skip it.
     today = datetime.now(UTC).strftime("%Y-%m-%d")
-    mapping_path = OUTPUT_DIR / f"mapping_{today}.json"
-    if mapping_path.exists():
-        print(f"Skipped mapping, already have {mapping_path.name}")
+    if exists("mapping", today):
+        print(f"Skipped mapping, already have mapping_{today}.json")
     else:
         print(f"Saved {save(fetch('mapping'), 'mapping', today)}")
