@@ -1,0 +1,19 @@
+# Local Postgres database for the analysis.
+#   Start: docker compose up -d
+#   Stop:  docker compose down      (your data is kept)
+services:
+  db:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: osrs
+      POSTGRES_USER: osrs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the .env file}
+    ports:
+      - "127.0.0.1:5432:5432"  # only this PC can connect
+    volumes:
+      - pgdata:/var/lib/postgresql  # keeps the data when the container is removed
+      # Creates the tables, but only the first time, when the database is empty
+      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+
+volumes:
+  pgdata:
