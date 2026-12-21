@@ -1,6 +1,7 @@
 import json
 import os
 import sys
+import time
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -79,7 +80,17 @@ if __name__ == "__main__":
     # missed by an earlier run (PC off, API late) get filled in by a later one.
     # Pass an hour to fetch just that one, overwriting its file if it exists, e.g.
     #   python src/fetch_prices.py 2026-12-18T07-00
-    if len(sys.argv) > 1:
+    # Use --backfill to fetch every missing hour from a start hour until now, e.g.
+    #   python src/fetch_prices.py --backfill 2026-12-01T00-00
+    backfill = sys.argv[1:2] == ["--backfill"]
+    if backfill:
+        hour = datetime.strptime(sys.argv[2], HOUR_FORMAT).replace(tzinfo=UTC)
+        hours = []
+        while hour <= last_complete_hour():
+            hours.append(hour)
+            hour += timedelta(hours=1)
+        skip_existing = True
+    elif len(sys.argv) > 1:
         hours = [datetime.strptime(sys.argv[1], HOUR_FORMAT).replace(tzinfo=UTC)]
         skip_existing = False
     else:
@@ -96,6 +107,8 @@ if __name__ == "__main__":
             print(f"Saved {save(fetch_hour(hour), '1h', hour_label)}")
         except RuntimeError as error:  # fetch_hour raises this when the hour isn't published yet
             print(f"Not ready: {error}")
+        if backfill:
+            time.sleep(1)  # go easy on the wiki's API when fetching hundreds of hours
 
     # Mapping changes rarely, so it's fetched once per UTC day: the first run of
     # the day saves it and later runs that day skip it.
