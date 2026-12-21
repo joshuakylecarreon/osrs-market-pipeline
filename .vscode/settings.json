@@ -1,3 +1,9 @@
 {
-    "python.terminal.useEnvFile": true
+    "python.terminal.useEnvFile": true,
+    "files.exclude": {
+        ".env": true
+    },
+    "files.readonlyInclude": {
+        ".env": true
+    }
 }
