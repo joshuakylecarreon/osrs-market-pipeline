@@ -13,7 +13,7 @@ services:
     volumes:
       - pgdata:/var/lib/postgresql  # keeps the data when the container is removed
       # Creates the tables, but only the first time, when the database is empty
-      - ./schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql:ro
 
 volumes:
   pgdata:
